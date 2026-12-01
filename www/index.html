@@ -1029,9 +1029,22 @@ output { font-variant-numeric: tabular-nums; }
   .save-export span, .icon-btn span { display: none; }
 }
 
-/* Native Android AdMob Bottom Banner spacing (active only inside Capacitor Android app) */
+/* Safe-area top inset + Native Android AdMob Bottom Banner spacing */
+.topbar {
+  padding-top: env(safe-area-inset-top, 0px);
+  height: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
+}
 body.has-native-banner .bottom-nav { bottom: 56px; }
-body.has-native-banner .app-main { padding-bottom: calc(var(--bottom-nav-h) + 60px + env(safe-area-inset-bottom, 0px)); }
+body.has-native-banner::after {
+  content: "";
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  height: 56px;
+  background: var(--surface);
+  z-index: 34;
+  pointer-events: none;
+}
+body.has-native-banner .app-main { padding-bottom: calc(var(--bottom-nav-h) + 64px + env(safe-area-inset-bottom, 0px)); }
 </style>
 </head>
 <body>
@@ -2677,11 +2690,22 @@ function syncRuntime(rt) {
 }
 
 // Backup & Import
-function downloadFile(content, filename, mime) {
+async function downloadFile(content, filename, mime) {
+  if (window.LedgerPulseNative && window.LedgerPulseNative.isNativeExportAvailable()) {
+    try {
+      const res = await window.LedgerPulseNative.saveAndShareFile(content, filename);
+      if (res && res.savedToDocs) toast('Saved to Documents/LedgerPulse/' + filename);
+      return true;
+    } catch (err) {
+      if (err && /cancel/i.test(String(err.message || err))) return true;
+      console.error('Native export failed:', err);
+    }
+  }
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return true;
 }
 function createBackup() {
   persist();
@@ -2698,6 +2722,11 @@ async function saveExport() {
   const backup = createBackup();
   const filename = 'LedgerPulse_Backup_' + new Date().toISOString().slice(0, 10) + '.json';
   const json = JSON.stringify(backup, null, 2);
+  if (window.LedgerPulseNative && window.LedgerPulseNative.isNativeExportAvailable()) {
+    await downloadFile(json, filename, 'application/json');
+    window.LedgerPulseAdMob?.maybeShowInterstitial('backup_export');
+    return;
+  }
   const blob = new Blob([json], { type: 'application/json' });
   if (typeof File !== 'undefined' && typeof navigator.share === 'function') {
     try {
@@ -2711,8 +2740,9 @@ async function saveExport() {
       if (err?.name === 'AbortError') { toast('Changes saved on this device.'); return; }
     }
   }
-  downloadFile(json, filename, 'application/json');
-  toast('Backup JSON exported.'); window.LedgerPulseAdMob?.maybeShowInterstitial('backup_export');
+  await downloadFile(json, filename, 'application/json');
+  toast('Backup JSON exported.');
+  window.LedgerPulseAdMob?.maybeShowInterstitial('backup_export');
 }
 async function importBackup(file) {
   if (!file) return;

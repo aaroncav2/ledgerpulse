@@ -1,28 +1,24 @@
 /**
- * LedgerPulse Native AdMob Bridge (Capacitor Android)
- * - Shows a single Adaptive Banner at the bottom of the screen.
- * - Preloads a non-intrusive Interstitial with a strict 5-minute cooldown,
- *   triggered only after completed CSV or Backup JSON exports.
- * - Does nothing when opened in a regular web browser.
+ * LedgerPulse Native Android Bridge (Capacitor)
+ * 1. AdMob: Bottom Adaptive Banner + non-intrusive 5-minute cooldown Interstitial after exports.
+ * 2. Native File Export: Uses @capacitor/filesystem + @capacitor/share so JSON backups and CSV
+ *    exports work reliably on Android 10-16 (where WebView blocks <a download> blob URLs).
  */
 (function () {
   'use strict';
 
-  // TODO BEFORE RELEASE:
-  // 1. Replace the two test Ad Unit IDs below with your real AdMob Android Unit IDs.
-  // 2. Set testing: false when building your production Google Play release (.aab).
-const ADMOB_CONFIG = {
-  testing: false,
-  bannerAdId: 'ca-app-pub-3803404376404349/1610902351',
-  interstitialAdId: 'ca-app-pub-3803404376404349/6974909673',
-  interstitialCooldownMs: 5 * 60 * 1000
-};
+  const ADMOB_CONFIG = {
+    testing: false,
+    bannerAdId: 'ca-app-pub-3803404376404349/1610902351',
+    interstitialAdId: 'ca-app-pub-3803404376404349/6974909673',
+    interstitialCooldownMs: 5 * 60 * 1000
+  };
 
   let lastInterstitialAt = 0;
   let interstitialReady = false;
 
-  function getAdMobPlugin() {
-    return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob;
+  function plugins() {
+    return (window.Capacitor && window.Capacitor.Plugins) || {};
   }
 
   async function preloadInterstitial(AdMob) {
@@ -39,15 +35,10 @@ const ADMOB_CONFIG = {
   }
 
   async function initAdMob() {
-    const AdMob = getAdMobPlugin();
-    if (!AdMob) return; // Running in browser preview
-
+    const { AdMob } = plugins();
+    if (!AdMob) return;
     try {
-      await AdMob.initialize({
-        initializeForTesting: ADMOB_CONFIG.testing
-      });
-
-      // Bottom Adaptive Banner (non-intrusive, docked at screen bottom)
+      await AdMob.initialize({ initializeForTesting: ADMOB_CONFIG.testing });
       await AdMob.showBanner({
         adId: ADMOB_CONFIG.bannerAdId,
         adSize: 'ADAPTIVE_BANNER',
@@ -56,8 +47,6 @@ const ADMOB_CONFIG = {
         isTesting: ADMOB_CONFIG.testing
       });
       document.body.classList.add('has-native-banner');
-
-      // Preload non-intrusive interstitial for natural export milestones
       await preloadInterstitial(AdMob);
     } catch (err) {
       console.debug('AdMob init error:', err);
@@ -66,7 +55,7 @@ const ADMOB_CONFIG = {
 
   window.LedgerPulseAdMob = {
     async maybeShowInterstitial(reason) {
-      const AdMob = getAdMobPlugin();
+      const { AdMob } = plugins();
       if (!AdMob || !interstitialReady) return false;
       const now = Date.now();
       if (now - lastInterstitialAt < ADMOB_CONFIG.interstitialCooldownMs) return false;
@@ -76,11 +65,56 @@ const ADMOB_CONFIG = {
       try {
         await AdMob.showInterstitial();
       } catch (err) {
-        console.debug('AdMob interstitial display skipped:', reason, err);
+        console.debug('AdMob interstitial skipped:', reason, err);
       } finally {
         setTimeout(() => preloadInterstitial(AdMob), 1500);
       }
       return true;
+    }
+  };
+
+  window.LedgerPulseNative = {
+    isNativeExportAvailable() {
+      const p = plugins();
+      return Boolean(p.Filesystem && p.Share);
+    },
+    async saveAndShareFile(content, filename) {
+      const { Filesystem, Share } = plugins();
+      if (!Filesystem) return false;
+
+      // Also attempt to save a copy in Documents/LedgerPulse (best-effort)
+      let savedToDocs = false;
+      try {
+        await Filesystem.writeFile({
+          path: 'LedgerPulse/' + filename,
+          data: content,
+          directory: 'DOCUMENTS',
+          encoding: 'utf8',
+          recursive: true
+        });
+        savedToDocs = true;
+      } catch (docErr) {
+        console.debug('Documents write skipped:', docErr);
+      }
+
+      // Always write to CACHE and open native Android Share sheet so user can save to Drive/Downloads/Email
+      const cached = await Filesystem.writeFile({
+        path: filename,
+        data: content,
+        directory: 'CACHE',
+        encoding: 'utf8'
+      });
+
+      if (Share && cached && cached.uri) {
+        await Share.share({
+          title: filename,
+          text: 'LedgerPulse export: ' + filename,
+          url: cached.uri,
+          dialogTitle: 'Save or share ' + filename
+        });
+        return { savedToDocs, shared: true };
+      }
+      return { savedToDocs, shared: false };
     }
   };
 
