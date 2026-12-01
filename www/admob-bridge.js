@@ -11,12 +11,12 @@
   // TODO BEFORE RELEASE:
   // 1. Replace the two test Ad Unit IDs below with your real AdMob Android Unit IDs.
   // 2. Set testing: false when building your production Google Play release (.aab).
-  const ADMOB_CONFIG = {
-    testing: true,
-    bannerAdId: 'ca-app-pub-3940256099942544/6300978111',       // Test Banner ID
-    interstitialAdId: 'ca-app-pub-3940256099942544/1033173712', // Test Interstitial ID
-    interstitialCooldownMs: 5 * 60 * 1000                       // Max 1 interstitial per 5 min
-  };
+const ADMOB_CONFIG = {
+  testing: false,
+  bannerAdId: 'ca-app-pub-3803404376404349/1610902351',
+  interstitialAdId: 'ca-app-pub-3803404376404349/6974909673',
+  interstitialCooldownMs: 5 * 60 * 1000
+};
 
   let lastInterstitialAt = 0;
   let interstitialReady = false;
