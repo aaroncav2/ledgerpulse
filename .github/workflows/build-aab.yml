@@ -42,6 +42,7 @@ jobs:
 
       - name: Apply LedgerPulse launcher icons
         run: |
+          python3 -m pip install --quiet pillow
           python3 - << 'EOF'
           from PIL import Image
           import os
@@ -60,21 +61,24 @@ jobs:
         working-directory: android
         run: chmod +x gradlew && ./gradlew bundleRelease
 
-      - name: Sign AAB (if keystore secrets are set)
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+      - name: Sign AAB
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > release.jks
-          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
-            -keystore release.jks \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -keypass "$KEY_PASSWORD" \
-            android/app/build/outputs/bundle/release/app-release.aab \
-            "$KEY_ALIAS"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > release.jks
+            jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+              -keystore release.jks \
+              -storepass "$KEYSTORE_PASSWORD" \
+              -keypass "$KEY_PASSWORD" \
+              android/app/build/outputs/bundle/release/app-release.aab \
+              "$KEY_ALIAS"
+          else
+            echo "Warning: KEYSTORE_BASE64 secret not set; AAB is unsigned."
+          fi
 
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
