@@ -24,7 +24,7 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Set minSdkVersion 24, targetSdkVersion 36 & versionCode 2
+      - name: Set SDK versions, versionCode 3 & fix Android 15/16 edge-to-edge insets
         run: |
           python3 - << 'EOF'
           import re
@@ -37,16 +37,41 @@ jobs:
           with open(p, "w", encoding="utf-8") as f:
               f.write(txt)
 
-          gp = "android/gradle.properties"
-          with open(gp, "a", encoding="utf-8") as f:
+          with open("android/gradle.properties", "a", encoding="utf-8") as f:
               f.write("\nandroid.suppressUnsupportedCompileSdk=36\n")
 
           bg = "android/app/build.gradle"
           with open(bg, "r", encoding="utf-8") as f:
               btxt = f.read()
-          btxt = re.sub(r"versionCode\s+\d+", "versionCode 2", btxt)
+          btxt = re.sub(r"versionCode\s+\d+", "versionCode 3", btxt)
           with open(bg, "w", encoding="utf-8") as f:
               f.write(btxt)
+
+          ma = "android/app/src/main/java/io/github/aaroncav2/ledgerpulse/MainActivity.java"
+          java_code = '''package io.github.aaroncav2.ledgerpulse;
+
+          import android.os.Bundle;
+          import android.view.View;
+          import androidx.core.graphics.Insets;
+          import androidx.core.view.ViewCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  View root = findViewById(android.R.id.content);
+                  ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+                      Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                      v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                      return WindowInsetsCompat.CONSUMED;
+                  });
+              }
+          }
+          '''
+          with open(ma, "w", encoding="utf-8") as f:
+              f.write(java_code)
           EOF
 
       - name: Configure AdMob App ID & AD_ID permission
@@ -65,21 +90,40 @@ jobs:
               f.write(xml)
           EOF
 
-      - name: Apply LedgerPulse launcher icons
+      - name: Apply LedgerPulse adaptive launcher icons (66% safe zone)
         run: |
           python3 -m pip install --quiet pillow
           python3 - << 'EOF'
           from PIL import Image
           import os
+
+          bg_color = (11, 18, 34, 255) # #0B1222
           src = Image.open("play-store/graphics/app-icon-512x512.png").convert("RGBA")
-          sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
-          for folder, sz in sizes.items():
+
+          # Set adaptive background XML color to match icon navy
+          bg_xml = "android/app/src/main/res/values/ic_launcher_background.xml"
+          if os.path.exists(bg_xml):
+              with open(bg_xml, "w", encoding="utf-8") as f:
+                  f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0B1222</color>\n</resources>\n')
+
+          # Legacy icons (48..192) and Adaptive foregrounds (108..432 with 66% centered safe zone)
+          legacy_sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
+          fg_sizes = {"mipmap-mdpi": 108, "mipmap-hdpi": 162, "mipmap-xhdpi": 216, "mipmap-xxhdpi": 324, "mipmap-xxxhdpi": 432}
+
+          for folder, sz in legacy_sizes.items():
               d = os.path.join("android/app/src/main/res", folder)
               if os.path.isdir(d):
                   icon = src.resize((sz, sz), Image.LANCZOS)
                   icon.save(os.path.join(d, "ic_launcher.png"))
                   icon.save(os.path.join(d, "ic_launcher_round.png"))
-                  icon.save(os.path.join(d, "ic_launcher_foreground.png"))
+
+                  fsz = fg_sizes[folder]
+                  inner = int(fsz * 0.66)
+                  canvas = Image.new("RGBA", (fsz, fsz), bg_color)
+                  art = src.resize((inner, inner), Image.LANCZOS)
+                  offset = (fsz - inner) // 2
+                  canvas.paste(art, (offset, offset), art)
+                  canvas.save(os.path.join(d, "ic_launcher_foreground.png"))
           EOF
 
       - name: Build release AAB
