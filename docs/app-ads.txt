@@ -1,4 +1,4 @@
 # Replace pub-0000000000000000 with your real AdMob Publisher ID (found in AdMob > Settings > Account Information).
 # IMPORTANT: Google AdMob checks the ROOT of your developer website (https://aaroncav2.github.io/app-ads.txt).
 # To serve it at the root, also place this exact file in a repo named `aaroncav2.github.io` on GitHub!
-google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0
+google.com, pub-3803404376404349, DIRECT, f08c47fec0942fa0
