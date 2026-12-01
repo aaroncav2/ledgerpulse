@@ -100,13 +100,11 @@ jobs:
           bg_color = (11, 18, 34, 255) # #0B1222
           src = Image.open("play-store/graphics/app-icon-512x512.png").convert("RGBA")
 
-          # Set adaptive background XML color to match icon navy
           bg_xml = "android/app/src/main/res/values/ic_launcher_background.xml"
           if os.path.exists(bg_xml):
               with open(bg_xml, "w", encoding="utf-8") as f:
                   f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0B1222</color>\n</resources>\n')
 
-          # Legacy icons (48..192) and Adaptive foregrounds (108..432 with 66% centered safe zone)
           legacy_sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
           fg_sizes = {"mipmap-mdpi": 108, "mipmap-hdpi": 162, "mipmap-xhdpi": 216, "mipmap-xxhdpi": 324, "mipmap-xxxhdpi": 432}
 
@@ -126,9 +124,9 @@ jobs:
                   canvas.save(os.path.join(d, "ic_launcher_foreground.png"))
           EOF
 
-      - name: Build release AAB
+      - name: Build release AAB & debug APK
         working-directory: android
-        run: chmod +x gradlew && ./gradlew bundleRelease
+        run: chmod +x gradlew && ./gradlew bundleRelease assembleDebug
 
       - name: Sign AAB
         env:
@@ -154,3 +152,10 @@ jobs:
         with:
           name: LedgerPulse-AAB
           path: android/app/build/outputs/bundle/release/app-release.aab
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LedgerPulse-Debug-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          
